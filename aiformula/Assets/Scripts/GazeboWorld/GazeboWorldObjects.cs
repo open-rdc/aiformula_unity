@@ -52,13 +52,15 @@ public class GazeboWorldObjects : MonoBehaviour
     DynamicObstacle _obstacle;
     readonly List<Renderer> _screenRenderers = new List<Renderer>();
     bool _isGreen;   // Gazebo の初期色は赤
+    GameObject _panelRoot;
+    readonly List<GameObject> _panelCones = new List<GameObject>();
     readonly List<GameObject> _pylons = new List<GameObject>();
     List<Vector2> _pylonPath;
     readonly List<Vector2> _clearancePositions = new List<Vector2>();
     readonly System.Random _rand = new System.Random();
     int _pylonCount;
     bool _settingRequested, _clearRequested, _toggleRequested;
-    Rect _win = new Rect(10, 10, 230, 210);
+    Rect _win = new Rect(10, 10, 230, 240);
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void AutoAttach()
@@ -82,7 +84,7 @@ public class GazeboWorldObjects : MonoBehaviour
         BuildPanel();
         // 信号機に合わせて動かし、同じ倍率で縮める
         foreach (var off in panelConeOffsets)
-            BuildCone("panel_cone", panelPos + off * (panelScale + 0.2f), panelConeYaw, dynamicBody: true, scale: panelScale);
+            _panelCones.Add(BuildCone("panel_cone", panelPos + off * (panelScale + 0.2f), panelConeYaw, dynamicBody: true, scale: panelScale));
         _obstacle = DynamicObstacle.Build(obstacleMesh, obstaclePos, obstacleYaw);
         _obstacle.transform.SetParent(transform, true);
 
@@ -143,6 +145,7 @@ public class GazeboWorldObjects : MonoBehaviour
     void BuildPanel()
     {
         var root = new GameObject("panel");
+        _panelRoot = root;
         root.transform.SetParent(transform, false);
         root.transform.SetPositionAndRotation(GazeboWorldUtil.ToUnity(panelPos.x, panelPos.y), GazeboWorldUtil.ToUnity(panelYaw));
         root.transform.localScale = Vector3.one * panelScale;   // 足元 (原点) を中心に縮むので地面からは浮かない
@@ -272,8 +275,29 @@ public class GazeboWorldObjects : MonoBehaviour
         _win = GUI.Window(73021, _win, DrawWindow, "Gazebo objects (" + guiToggleKey + ")");
     }
 
+    // 非表示 = 物体ごと無効にする (カメラに映らず、当たらず、障害物は止まる)。表示に戻すとその場から再開する
+    bool PanelVisible => _panelRoot != null && _panelRoot.activeSelf;
+    bool ObstacleVisible => _obstacle != null && _obstacle.gameObject.activeSelf;
+
+    void SetPanelVisible(bool on)
+    {
+        if (_panelRoot != null) _panelRoot.SetActive(on);
+        foreach (var c in _panelCones) if (c != null) c.SetActive(on);
+    }
+
+    void SetObstacleVisible(bool on)
+    {
+        if (_obstacle != null) _obstacle.gameObject.SetActive(on);
+    }
+
     void DrawWindow(int id)
     {
+        GUILayout.BeginHorizontal();
+        if (GUILayout.Button("Panel: " + (PanelVisible ? "ON" : "OFF"))) SetPanelVisible(!PanelVisible);
+        if (GUILayout.Button("Obstacle: " + (ObstacleVisible ? "ON" : "OFF"))) SetObstacleVisible(!ObstacleVisible);
+        GUILayout.EndHorizontal();
+        GUILayout.Space(4);
+
         GUILayout.Label("Obstacle path: " + (_obstacle != null ? _obstacle.CurrentFile : "-"));
         GUILayout.BeginHorizontal();
         if (GUILayout.Button("Path 1 (left1)")) _obstacle?.RequestPath(1);
